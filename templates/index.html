@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OS Booking Scheduler Simulation</title>
+    <style>
+        body { font-family: sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center;}
+        .main-container { display: flex; gap: 20px; width: 100%; max-width: 1400px; }
+        .left-panel, .right-panel { display: flex; flex-direction: column; gap: 20px; }
+        .left-panel { width: 30%; }
+        .right-panel { width: 70%; }
+        .card { background-color: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h1, h2 { color: #333; margin-top: 0; }
+        input, select, button { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { background-color: #007bff; color: white; cursor: pointer; border: none; }
+        #reset-btn { background-color: #dc3545; }
+        #pay-now-btn { background-color: #28a745; margin-top: 10px; }
+        #pay-now-btn:disabled { background-color: #6c757d; }
+        .queue { min-height: 100px; border: 1px solid #eee; padding: 10px; border-radius: 5px; }
+        .process-item { background-color: #e9ecef; color: #495057; padding: 8px; border-radius: 3px; margin-bottom: 5px; text-align: center; }
+        .process-item-placeholder { color: #6c757d; text-align: center; padding: 20px; }
+        .logs { height: 350px; background-color: #222; color: #eee; font-family: monospace; padding: 15px; overflow-y: scroll; border-radius: 5px; font-size: 0.9em; }
+        .log-entry { margin-bottom: 5px; }
+        .seats-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 15px; }
+        .seat { border: 1px solid #ccc; border-radius: 5px; padding: 10px; text-align: center; }
+        .seat.available { background-color: #28a745; color: white; }
+        .seat.booked { background-color: #e74c3c; color: white; }
+        .seat-id { font-weight: bold; font-size: 1.2em; }
+        .seat-booked-by { font-size: 0.8em; margin-top: 5px; }
+        
+        /* Payment and Booking Popup Styles */
+        .popup-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .popup {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+        
+        .popup h3 {
+            color: #28a745;
+            margin-top: 0;
+            font-size: 1.5em;
+        }
+        
+        .popup .icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+        
+        .popup .success-icon { color: #28a745; }
+        .popup .booking-icon { color: #007bff; }
+        
+        .popup button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        
+        .payment-status {
+            background-color: #e8f5e8;
+            border: 2px solid #28a745;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 10px 0;
+            color: #155724;
+            font-weight: bold;
+            display: none;
+        }
+        
+        .deadlock-warning {
+            background-color: #f8d7da;
+            border: 3px solid #dc3545;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            color: #721c24;
+            font-weight: bold;
+            display: none;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .deadlock-info {
+            background-color: #fff3cd;
+            border: 2px solid #ffc107;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 10px 0;
+            color: #856404;
+            display: none;
+        }
+        
+        .deadlock-process {
+            padding: 5px;
+            margin: 5px 0;
+            background-color: #ffeaa7;
+            border-left: 4px solid #dc3545;
+            border-radius: 3px;
+        }
+        
+        /* Seat Selection Styles */
+        #seat-selection-container {
+            margin: 15px 0;
+        }
+        
+        #seat-selection-container label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        #seat-selection {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #007bff;
+            border-radius: 5px;
+            background-color: #f8f9fa;
+            font-size: 1em;
+        }
+        
+        #seat-selection:focus {
+            outline: none;
+            border-color: #0056b3;
+            box-shadow: 0 0 5px rgba(0, 123, 255, 0.3);
+        }
+        
+        #seat-selection option {
+            padding: 5px;
+        }
+        
+        #seat-selection option:disabled {
+            color: #6c757d;
+            background-color: #e9ecef;
+        }
+        
+        #seat-selection-help {
+            display: block;
+            margin-top: 5px;
+            color: #6c757d;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>OS Ticket Booking Simulation - Deadlock Demo</h1>
+    <div style="background-color: #e3f2fd; border: 2px solid #2196f3; border-radius: 5px; padding: 15px; margin-bottom: 20px; max-width: 1400px;">
+        <h3 style="margin-top: 0; color: #1976d2;">🔒 Deadlock Demonstration Instructions:</h3>
+        <ol style="margin: 10px 0; padding-left: 20px;">
+            <li><strong>Open this application in two different browsers</strong> (e.g., Chrome and Firefox/Edge)</li>
+            <li>In <strong>Browser 1</strong>: Add a process with a name (e.g., "User1") and select a seat (e.g., Seat 101)</li>
+            <li>In <strong>Browser 2</strong>: Add a process with a different name (e.g., "User2") and select the <strong>SAME seat</strong> (e.g., Seat 101)</li>
+            <li>Both processes will be scheduled. Click <strong>"Pay Now"</strong> in both browsers at nearly the same time</li>
+            <li><strong>Watch for DEADLOCK:</strong> When both processes try to acquire the same seat lock, one will block, demonstrating deadlock/blocking behavior!</li>
+        </ol>
+        <p style="margin: 10px 0 0 0; font-style: italic; color: #555;">
+            💡 <strong>Note:</strong> The system now allows multiple processes to target the same seat to demonstrate resource contention and blocking scenarios.
+        </p>
+    </div>
+
+    <div class="main-container">
+        <!-- Left Panel for Controls and Queues -->
+        <div class="left-panel">
+            <div class="card">
+                <h2>Add New Process</h2>
+                <form id="add-process-form">
+                    <input type="text" id="process-name" placeholder="Enter Process Name" required>
+                    <select id="process-priority">
+                        <option value="vip">VIP Priority</option>
+                        <option value="normal" selected>Normal Priority</option>
+                        <option value="lower">Lower Priority</option>
+                    </select>
+                    <div id="seat-selection-container">
+                        <label for="seat-selection">Select Your Preferred Seat:</label>
+                        <div style="display: flex; gap: 5px; align-items: center;">
+                            <select id="seat-selection" required style="flex: 1;">
+                                <option value="">Choose a seat...</option>
+                            </select>
+                            <button type="button" onclick="updateSeatSelection()" style="padding: 5px 10px; font-size: 12px;">🔄</button>
+                        </div>
+                        <small id="seat-selection-help">Available seats will be shown here</small>
+                    </div>
+                    <button type="submit">Add Booking Process</button>
+                </form>
+                <button id="reset-btn">Reset Simulation</button>
+            </div>
+            <div class="card">
+                <h2>Priority Queues</h2>
+                <h4>VIP Queue (Highest)</h4>
+                <div id="vip-queue" class="queue"></div>
+                <h4>Normal Queue</h4>
+                <div id="normal-queue" class="queue"></div>
+                <h4>Lower Queue (Lowest)</h4>
+                <div id="lower-queue" class="queue"></div>
+            </div>
+        </div>
+
+        <!-- Right Panel for Seats and Logs -->
+        <div class="right-panel">
+            <div class="card">
+                <h2>Seat Status</h2>
+                <div id="seats-container" class="seats-container"></div>
+            </div>
+            <!-- NEW: Payment Terminal Card -->
+            <div class="card">
+                <h2>Payment Terminal</h2>
+                <div id="deadlock-warning" class="deadlock-warning">
+                    🚨🚨🚨 DEADLOCK DETECTED! 🚨🚨🚨
+                    <div id="deadlock-details"></div>
+                </div>
+                <div id="deadlock-info" class="deadlock-info">
+                    <strong>Deadlock Information:</strong>
+                    <div id="deadlock-processes"></div>
+                </div>
+                <div id="payment-status" class="payment-status"></div>
+                <div id="preemption-status" class="payment-status" style="background-color: #fff3cd; border-color: #ffeaa7; color: #856404; display: none;">
+                    ⚠️ VIP Preemption Active - Normal users will be moved to waiting
+                </div>
+                <div id="payment-terminal">
+                    <div class="process-item-placeholder">No process ready for payment.</div>
+                </div>
+                <button id="pay-now-btn" disabled>Pay Now</button>
+            </div>
+            <div class="card">
+                <h2>System Logs</h2>
+                <div id="logs" class="logs"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Done Popup -->
+    <div id="payment-popup" class="popup-overlay">
+        <div class="popup">
+            <div class="icon success-icon">✅</div>
+            <h3>Payment Done!</h3>
+            <p>Your payment has been processed successfully.</p>
+            <button onclick="closePaymentPopup()">Continue</button>
+        </div>
+    </div>
+
+    <!-- Seat Booked Popup -->
+    <div id="seat-booked-popup" class="popup-overlay">
+        <div class="popup">
+            <div class="icon booking-icon">🎫</div>
+            <h3>Seat Booked!</h3>
+            <p id="seat-booked-message">Your seat has been successfully booked.</p>
+            <button onclick="closeSeatBookedPopup()">Great!</button>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('add-process-form');
+        const resetBtn = document.getElementById('reset-btn');
+        const payNowBtn = document.getElementById('pay-now-btn');
+        const baseUrl = window.location.origin;
+
+        // Function to add a new process
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const name = document.getElementById('process-name').value;
+            const priority = document.getElementById('process-priority').value;
+            const selectedSeat = document.getElementById('seat-selection').value;
+            
+            console.log('Form submission:', { name, priority, selectedSeat });
+            
+            if (!selectedSeat) {
+                alert('Please select a seat before adding the process!');
+                console.error('No seat selected!');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${baseUrl}/add_process`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, priority, target_seat_id: parseInt(selectedSeat) })
+                });
+                
+                const result = await response.json();
+                console.log('Add process result:', result);
+                
+                if (result.success) {
+                    form.reset();
+                    updateSeatSelection(); // Refresh seat selection
+                    fetchStatus();
+                } else {
+                    alert(`Error: ${result.message}`);
+                }
+            } catch (error) {
+                console.error('Form submission error:', error);
+                alert(`Error submitting form: ${error.message}`);
+            }
+        });
+
+        // Function to reset the simulation
+        resetBtn.addEventListener('click', async () => {
+            if (confirm('Are you sure you want to reset the entire simulation?')) {
+                await fetch(`${baseUrl}/reset`, { method: 'POST' });
+                fetchStatus();
+            }
+        });
+
+        // NEW: Function to handle payment
+        payNowBtn.addEventListener('click', async () => {
+            payNowBtn.disabled = true; // Prevent double-clicks
+            
+            // Show payment status
+            const paymentStatus = document.getElementById('payment-status');
+            paymentStatus.textContent = 'Processing payment...';
+            paymentStatus.style.display = 'block';
+            paymentStatus.style.backgroundColor = '#fff3cd';
+            paymentStatus.style.borderColor = '#ffeaa7';
+            paymentStatus.style.color = '#856404';
+            
+            try {
+                const response = await fetch(`${baseUrl}/pay`, { method: 'POST' });
+                const result = await response.json();
+                
+                if (result.success) {
+                    // Show payment done popup
+                    showPaymentPopup();
+                    
+                    // Update payment status
+                    paymentStatus.textContent = 'Payment Done! ✅';
+                    paymentStatus.style.backgroundColor = '#e8f5e8';
+                    paymentStatus.style.borderColor = '#28a745';
+                    paymentStatus.style.color = '#155724';
+                } else {
+                    // Show error
+                    paymentStatus.textContent = 'Payment failed: ' + result.message;
+                    paymentStatus.style.backgroundColor = '#f8d7da';
+                    paymentStatus.style.borderColor = '#dc3545';
+                    paymentStatus.style.color = '#721c24';
+                }
+            } catch (error) {
+                paymentStatus.textContent = 'Payment error occurred';
+                paymentStatus.style.backgroundColor = '#f8d7da';
+                paymentStatus.style.borderColor = '#dc3545';
+                paymentStatus.style.color = '#721c24';
+            }
+            
+            fetchStatus();
+        });
+
+        // Popup functions
+        function showPaymentPopup() {
+            document.getElementById('payment-popup').style.display = 'flex';
+        }
+        
+        function closePaymentPopup() {
+            document.getElementById('payment-popup').style.display = 'none';
+        }
+        
+        function showSeatBookedPopup(seatId, processName) {
+            const message = document.getElementById('seat-booked-message');
+            message.textContent = `Seat ${seatId} has been successfully booked by ${processName}!`;
+            document.getElementById('seat-booked-popup').style.display = 'flex';
+        }
+        
+        function closeSeatBookedPopup() {
+            document.getElementById('seat-booked-popup').style.display = 'none';
+        }
+
+        // Track previous seat states to detect changes
+        let previousSeats = [];
+        let isDropdownOpen = false;
+
+        // Function to update seat selection dropdown
+        function updateSeatSelection() {
+            const seatSelect = document.getElementById('seat-selection');
+            const helpText = document.getElementById('seat-selection-help');
+            
+            if (!seatSelect) {
+                console.error('Seat selection dropdown not found!');
+                return;
+            }
+            
+            // Don't update if dropdown is currently open
+            if (isDropdownOpen) {
+                console.log('Skipping seat update - dropdown is open');
+                return;
+            }
+            
+            // Store current selection
+            const currentSelection = seatSelect.value;
+            
+            // Clear existing options except the first one
+            seatSelect.innerHTML = '<option value="">Choose a seat...</option>';
+            
+            // Get current seat status from the latest state
+            fetch(`${baseUrl}/status`)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(state => {
+                    console.log('Seat data received:', state.seats);
+                    state.seats.forEach(seat => {
+                        const option = document.createElement('option');
+                        option.value = seat.id;
+                        option.textContent = `Seat ${seat.id} - ${seat.status.toUpperCase()}`;
+                        
+                        if (seat.status === 'booked') {
+                            option.disabled = true;
+                            option.textContent += ` (Booked by ${seat.booked_by})`;
+                        }
+                        
+                        seatSelect.appendChild(option);
+                    });
+                    
+                    // Restore previous selection if it's still valid
+                    if (currentSelection && currentSelection !== '') {
+                        const option = seatSelect.querySelector(`option[value="${currentSelection}"]`);
+                        if (option && !option.disabled) {
+                            seatSelect.value = currentSelection;
+                        }
+                    }
+                    
+                    // Update help text
+                    const availableSeats = state.seats.filter(seat => seat.status === 'available').length;
+                    helpText.textContent = `${availableSeats} seat(s) available for selection`;
+                    console.log(`Updated seat selection: ${availableSeats} available seats`);
+                })
+                .catch(error => {
+                    console.error('Error updating seat selection:', error);
+                    helpText.textContent = 'Error loading seat availability';
+                });
+        }
+
+        // Function to update the entire UI
+        function updateUI(state) {
+            // Update Queues
+            const vipQueue = document.getElementById('vip-queue');
+            vipQueue.innerHTML = state.vip_queue.map(p => `<div class="process-item">${p.name}</div>`).join('');
+            
+            const normalQueue = document.getElementById('normal-queue');
+            normalQueue.innerHTML = state.normal_queue.map(p => `<div class="process-item">${p.name}</div>`).join('');
+
+            const lowerQueue = document.getElementById('lower-queue');
+            lowerQueue.innerHTML = state.lower_queue.map(p => `<div class="process-item">${p.name}</div>`).join('');
+
+            // Update Logs
+            const logsDiv = document.getElementById('logs');
+            logsDiv.innerHTML = state.logs.map(log => `<div class="log-entry">${log}</div>`).join('');
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+
+            // Update Seats and detect booking changes
+            const seatsContainer = document.getElementById('seats-container');
+            seatsContainer.innerHTML = state.seats.map(seat => `
+                <div class="seat ${seat.status}">
+                    <div class="seat-id">Seat ${seat.id}</div>
+                    <div class="seat-status">${seat.status.toUpperCase()}</div>
+                    ${seat.booked_by ? `<div class="seat-booked-by">By: ${seat.booked_by}</div>` : ''}
+                </div>
+            `).join('');
+            
+            // Check for newly booked seats
+            if (previousSeats.length > 0) {
+                state.seats.forEach(currentSeat => {
+                    const previousSeat = previousSeats.find(prev => prev.id === currentSeat.id);
+                    if (previousSeat && previousSeat.status === 'available' && currentSeat.status === 'booked') {
+                        // Seat was just booked!
+                        setTimeout(() => {
+                            showSeatBookedPopup(currentSeat.id, currentSeat.booked_by);
+                        }, 1000); // Delay to show after payment popup
+                    }
+                });
+            }
+            
+            // Update previous seats for next comparison
+            previousSeats = [...state.seats];
+
+            // NEW: Update Payment Terminal
+            const paymentTerminal = document.getElementById('payment-terminal');
+            const paymentStatus = document.getElementById('payment-status');
+            const preemptionStatus = document.getElementById('preemption-status');
+            const deadlockWarning = document.getElementById('deadlock-warning');
+            const deadlockInfo = document.getElementById('deadlock-info');
+            const deadlockDetails = document.getElementById('deadlock-details');
+            const deadlockProcesses = document.getElementById('deadlock-processes');
+            
+            // Update Deadlock Warning
+            if (state.deadlock_detected && state.deadlock_info) {
+                deadlockWarning.style.display = 'block';
+                const dlInfo = state.deadlock_info;
+                if (dlInfo.processes && dlInfo.processes.length > 0) {
+                    const processes = dlInfo.processes.map(p => p.process).join(', ');
+                    const seat = dlInfo.seat || 'Unknown';
+                    deadlockDetails.innerHTML = `
+                        <div style="margin-top: 10px;">
+                            <strong>Processes blocked:</strong> ${processes}<br>
+                            <strong>Waiting for seat:</strong> Seat ${seat}<br>
+                            <strong>Status:</strong> Processes are BLOCKED waiting for the same seat lock!
+                        </div>
+                    `;
+                    deadlockInfo.style.display = 'block';
+                    deadlockProcesses.innerHTML = dlInfo.processes.map(p => `
+                        <div class="deadlock-process">
+                            <strong>${p.process}</strong> - Waiting for Seat ${p.waiting_for_seat} (Status: ${p.status || 'blocked'})
+                        </div>
+                    `).join('');
+                }
+            } else {
+                deadlockWarning.style.display = 'none';
+                deadlockInfo.style.display = 'none';
+            }
+            
+            // Show active payment processes
+            if (state.payment_processes && state.payment_processes.length > 0) {
+                const activePayments = state.payment_processes.join(', ');
+                if (state.payment_processes.length > 1) {
+                    paymentStatus.style.display = 'block';
+                    paymentStatus.style.backgroundColor = '#fff3cd';
+                    paymentStatus.style.borderColor = '#ffc107';
+                    paymentStatus.style.color = '#856404';
+                    paymentStatus.textContent = `⚠️ Multiple processes in payment: ${activePayments} (Deadlock risk!)`;
+                }
+            }
+            
+            // Show preemption warning if VIP users are waiting
+            if (state.vip_queue.length > 0) {
+                preemptionStatus.style.display = 'block';
+                preemptionStatus.innerHTML = `⚠️ ${state.vip_queue.length} VIP user(s) waiting - Normal users will be preempted`;
+            } else {
+                preemptionStatus.style.display = 'none';
+            }
+            
+            if (state.ready_for_payment) {
+                paymentTerminal.innerHTML = `<div class="process-item">${state.ready_for_payment.name}</div>`;
+                payNowBtn.disabled = false;
+                payNowBtn.innerText = `Pay Now for ${state.ready_for_payment.name}`;
+                // Hide payment status when new process is ready (unless deadlock)
+                if (!state.deadlock_detected) {
+                    paymentStatus.style.display = 'none';
+                }
+            } else {
+                paymentTerminal.innerHTML = `<div class="process-item-placeholder">No process ready for payment.</div>`;
+                payNowBtn.disabled = true;
+                payNowBtn.innerText = 'Pay Now';
+            }
+        }
+
+        // Main function to fetch the simulation state
+        async function fetchStatus() {
+            try {
+                const response = await fetch(`${baseUrl}/status`);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const state = await response.json();
+                updateUI(state);
+            } catch (error) {
+                console.error("Failed to fetch status:", error);
+            }
+        }
+
+        // Add event listeners for dropdown state tracking
+        document.addEventListener('DOMContentLoaded', function() {
+            const seatSelect = document.getElementById('seat-selection');
+            if (seatSelect) {
+                seatSelect.addEventListener('focus', function() {
+                    isDropdownOpen = true;
+                    console.log('Dropdown opened');
+                });
+                
+                seatSelect.addEventListener('blur', function() {
+                    isDropdownOpen = false;
+                    console.log('Dropdown closed');
+                });
+                
+                seatSelect.addEventListener('click', function() {
+                    isDropdownOpen = true;
+                    console.log('Dropdown clicked');
+                });
+                
+                // Handle mouse events for better tracking
+                seatSelect.addEventListener('mousedown', function() {
+                    isDropdownOpen = true;
+                });
+                
+                seatSelect.addEventListener('change', function() {
+                    isDropdownOpen = false;
+                    console.log('Seat selected:', this.value);
+                });
+            }
+        });
+
+        // Start polling for status updates
+        setInterval(() => {
+            fetchStatus();
+            updateSeatSelection();
+        }, 2000); // Reduced frequency to 2 seconds to be less intrusive
+        fetchStatus();
+        updateSeatSelection();
+    </script>
+</body>
+</html>
+
